@@ -1,12 +1,30 @@
 function memoize(fn, options = {}) {
-  const { maxSize = Infinity, policy = "lru" } = options;
+  const { maxSize = Infinity, policy = "lru", ttl = null } = options;
 
   const cache = new Map();
   const freqMap = new Map();
+  const timestamps = new Map();
   let accessOrder = [];
 
   function makeKey(args) {
     return JSON.stringify(args);
+  }
+
+  function isExpired(key) {
+    if (!ttl) return false;
+    const t = timestamps.get(key);
+    return t !== undefined && Date.now() - t > ttl;
+  }
+
+  function pruneExpired() {
+    for (const key of [...cache.keys()]) {
+      if (isExpired(key)) {
+        cache.delete(key);
+        freqMap.delete(key);
+        timestamps.delete(key);
+        accessOrder = accessOrder.filter(k => k !== key);
+      }
+    }
   }
 
   function evictOne() {
@@ -15,6 +33,7 @@ function memoize(fn, options = {}) {
       if (oldest !== undefined) {
         cache.delete(oldest);
         freqMap.delete(oldest);
+        timestamps.delete(oldest);
       }
     } else if (policy === "lfu") {
       let minFreq = Infinity;
@@ -28,6 +47,7 @@ function memoize(fn, options = {}) {
       if (minKey !== null) {
         cache.delete(minKey);
         freqMap.delete(minKey);
+        timestamps.delete(minKey);
         accessOrder = accessOrder.filter(k => k !== minKey);
       }
     }
@@ -40,6 +60,8 @@ function memoize(fn, options = {}) {
   }
 
   function memoized(...args) {
+    pruneExpired();
+
     const key = makeKey(args);
 
     if (cache.has(key)) {
@@ -54,6 +76,7 @@ function memoize(fn, options = {}) {
     }
 
     cache.set(key, result);
+    timestamps.set(key, Date.now());
     touch(key);
 
     return result;
@@ -64,6 +87,7 @@ function memoize(fn, options = {}) {
   memoized.clear = function () {
     cache.clear();
     freqMap.clear();
+    timestamps.clear();
     accessOrder = [];
   };
 
