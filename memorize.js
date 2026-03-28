@@ -2,6 +2,7 @@ function memoize(fn, options = {}) {
   const { maxSize = Infinity, policy = "lru" } = options;
 
   const cache = new Map();
+  const freqMap = new Map();
   let accessOrder = [];
 
   function makeKey(args) {
@@ -13,6 +14,21 @@ function memoize(fn, options = {}) {
       const oldest = accessOrder.shift();
       if (oldest !== undefined) {
         cache.delete(oldest);
+        freqMap.delete(oldest);
+      }
+    } else if (policy === "lfu") {
+      let minFreq = Infinity;
+      let minKey = null;
+      for (const [k, f] of freqMap) {
+        if (f < minFreq) {
+          minFreq = f;
+          minKey = k;
+        }
+      }
+      if (minKey !== null) {
+        cache.delete(minKey);
+        freqMap.delete(minKey);
+        accessOrder = accessOrder.filter(k => k !== minKey);
       }
     }
   }
@@ -20,6 +36,7 @@ function memoize(fn, options = {}) {
   function touch(key) {
     accessOrder = accessOrder.filter(k => k !== key);
     accessOrder.push(key);
+    freqMap.set(key, (freqMap.get(key) || 0) + 1);
   }
 
   function memoized(...args) {
@@ -46,6 +63,7 @@ function memoize(fn, options = {}) {
 
   memoized.clear = function () {
     cache.clear();
+    freqMap.clear();
     accessOrder = [];
   };
 
