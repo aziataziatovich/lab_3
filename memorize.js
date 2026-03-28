@@ -1,5 +1,5 @@
 function memoize(fn, options = {}) {
-  const { maxSize = Infinity, policy = "lru", ttl = null } = options;
+  const { maxSize = Infinity, policy = "lru", ttl = null, evict = null } = options;
 
   const cache = new Map();
   const freqMap = new Map();
@@ -28,6 +28,19 @@ function memoize(fn, options = {}) {
   }
 
   function evictOne() {
+    if (evict) {
+      const entries = [...cache.entries()].map(([k, v]) => ({ key: k, value: v }));
+      const target = evict(entries);
+      if (target !== undefined) {
+        const k = target.key ?? target;
+        cache.delete(k);
+        freqMap.delete(k);
+        timestamps.delete(k);
+        accessOrder = accessOrder.filter(x => x !== k);
+      }
+      return;
+    }
+
     if (policy === "lru") {
       const oldest = accessOrder.shift();
       if (oldest !== undefined) {
@@ -93,3 +106,30 @@ function memoize(fn, options = {}) {
 
   return memoized;
 }
+
+const add = memoize((a, b) => a + b, { maxSize: 3, policy: "lru" });
+
+console.log(add(1, 2));
+console.log(add(3, 4));
+console.log(add(1, 2));
+
+const fib = memoize(function(n) {
+  if (n <= 1) return n;
+  return fib(n - 1) + fib(n - 2);
+});
+
+console.log(fib(10));
+console.log(fib(20));
+
+const withTTL = memoize((x) => x * 2, { ttl: 500 });
+
+console.log(withTTL(5));
+setTimeout(() => console.log(withTTL(5)), 600);
+
+const withLFU = memoize((x) => x ** 2, { maxSize: 2, policy: "lfu" });
+
+console.log(withLFU(2));
+console.log(withLFU(2));
+console.log(withLFU(3));
+console.log(withLFU(4));
+console.log(withLFU(2));
